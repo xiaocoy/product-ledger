@@ -2,7 +2,7 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type 
 import {
   ArrowDownToLine, BadgeDollarSign, ChevronDown, ChevronRight, Clock3, Copy, FileSpreadsheet,
   Layers3, List, LoaderCircle, MoreHorizontal, Package, Pencil, Plus, RotateCcw, Search,
-  ShoppingBag, Tag, Trash2, Truck, Undo2, Upload, X,
+  ShoppingBag, Tag, Trash2, Truck, Undo2, Upload, Wallet, X,
 } from 'lucide-react';
 import SaleStatusSelect from './SaleStatusSelect';
 import type { DashboardSummary as Summary } from './Dashboard';
@@ -926,9 +926,10 @@ export default function ProductsPage({
             <button className="text-button" disabled={!filteredUnsorted.length || busy || loading} onClick={() => onSelectVisibleProducts(filteredIds)}>选择当前筛选结果</button>
             <button className="text-button" disabled={!selectedIds.size || busy} onClick={onClearSelection}>清空选择</button>
             <div className="batch-action-buttons">
+              <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={() => onBeginBatchMoney('purchase')}><Wallet size={16} />批量填写进价</button>
+              <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={() => onBeginBatchMoney('rebate')}><Tag size={16} />批量填写返利</button>
               <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={() => onBeginBatchMoney('sale')}><BadgeDollarSign size={16} />批量填写售价</button>
               <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={() => onBeginBatchMoney('shipping')}><Truck size={16} />批量填写运费</button>
-              <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={() => onBeginBatchMoney('rebate')}><Tag size={16} />批量填写返利</button>
               <button className="button secondary" disabled={!selectedIds.size || busy || loading} onClick={onBeginBatchSold}><ShoppingBag size={16} />批量标记已出售</button>
               <button className="button secondary" disabled={busy} onClick={onExitBatchMode}>退出批量操作</button>
             </div>

@@ -110,6 +110,8 @@ export function createApp(options = {}) {
   });
   app.get('/api/products', (req, res) => res.json({ products: store.list(requestYear(req.query.year)) }));
   app.post('/api/products', (req, res) => res.status(201).json({ product: store.create({ ...req.body, status: 'unsold' }) }));
+  app.post('/api/products/batch-create', (req, res) => res.status(201).json(store.batchCreate({ ...req.body, status: 'unsold' })));
+  app.post('/api/products/batch-purchase', (req, res) => res.json(store.batchPurchase(req.body)));
   app.post('/api/products/batch-shipping', (req, res) => res.json(store.batchShipping(req.body)));
   app.post('/api/products/batch-rebate', (req, res) => res.json(store.batchRebate(req.body)));
   app.post('/api/products/batch-sale', (req, res) => res.json(store.batchSale(req.body)));

@@ -1,6 +1,6 @@
 export type SalePlatform = 'dewu' | 'xianyu';
 export type BatchMoneyMode = 'empty-only' | 'overwrite';
-export type BatchMoneyKind = 'shipping' | 'rebate' | 'sale';
+export type BatchMoneyKind = 'purchase' | 'shipping' | 'rebate' | 'sale';
 export type BatchShippingSplitMode = 'split-total' | 'per-item';
 
 export function splitCentsEvenly(totalCents: number, count: number): {

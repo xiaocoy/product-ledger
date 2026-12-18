@@ -487,10 +487,24 @@ export default function App() {
   };
   const editMissingSoldProduct = (product: Product) => { setSoldTargets(null); exitBatchMode(); setFormModal({ product }); };
 
-  const afterSave = async ({ editing, continueAdding }: { editing: boolean; continueAdding: boolean }) => {
+  const afterSave = async ({
+    editing,
+    continueAdding,
+    createdCount = 1,
+  }: {
+    editing: boolean;
+    continueAdding: boolean;
+    createdCount?: number;
+  }) => {
     if (!continueAdding) setFormModal(null);
     await reloadCurrent();
-    setToast({ text: editing ? '商品已更新' : continueAdding ? '商品已添加，可继续录入同款' : '商品已添加' });
+    if (editing) {
+      setToast({ text: '商品已更新' });
+    } else if (createdCount > 1) {
+      setToast({ text: continueAdding ? `已批量新增 ${createdCount} 件商品，可继续录入同款` : `已批量新增 ${createdCount} 件商品` });
+    } else {
+      setToast({ text: continueAdding ? '商品已添加，可继续录入同款' : '商品已添加' });
+    }
   };
 
   const saveEntry = async (kind: EntryKind, entry: Entry | null, input: EntryInput) => {

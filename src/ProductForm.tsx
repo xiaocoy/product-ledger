@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Check, CircleAlert, Copy, LoaderCircle } from 'lucide-react';
+import { Check, CircleAlert, Copy, LoaderCircle, Minus, Plus, Trash2 } from 'lucide-react';
 import Modal from './Modal';
 import PlatformSwitch from './PlatformSwitch';
 import { api, jsonOptions } from './api';
@@ -16,6 +16,10 @@ import {
   type SalePlatform,
 } from './LedgerTypes';
 
+const MAX_BATCH_CREATE_ROWS = 200;
+const MAX_BATCH_CREATE_ITEM_QTY = 500;
+const MAX_BATCH_CREATE_TOTAL = 1000;
+
 type ProductDraft = {
   addedDate: string;
   brand: string;
@@ -28,6 +32,12 @@ type ProductDraft = {
   shipping: string;
 };
 
+type SizeQtyRow = {
+  key: number;
+  size: string;
+  quantity: string;
+};
+
 const emptyDraft: Omit<ProductDraft, 'addedDate'> = {
   brand: '',
   style: '',
@@ -38,6 +48,18 @@ const emptyDraft: Omit<ProductDraft, 'addedDate'> = {
   sale: '',
   shipping: '',
 };
+
+function parseRowQuantity(raw: string, rowIndex: number): number {
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) {
+    throw new Error(`第 ${rowIndex + 1} 行数量请填写 1 至 ${MAX_BATCH_CREATE_ITEM_QTY} 的整数。`);
+  }
+  const value = Number(text);
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_BATCH_CREATE_ITEM_QTY) {
+    throw new Error(`第 ${rowIndex + 1} 行数量应为 1 至 ${MAX_BATCH_CREATE_ITEM_QTY} 的整数。`);
+  }
+  return value;
+}
 
 export default function ProductForm({
   product,
@@ -54,7 +76,7 @@ export default function ProductForm({
   ledgerYear: number;
   commonShippingCents: number[];
   onClose: () => void;
-  onSaved: (options: { editing: boolean; continueAdding: boolean }) => Promise<void>;
+  onSaved: (options: { editing: boolean; continueAdding: boolean; createdCount?: number }) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<ProductDraft>(() => product
     ? {
@@ -72,6 +94,9 @@ export default function ProductForm({
       ? { ...emptyDraft, addedDate: todayInShanghai(), brand: template.brand, style: template.style, sku: template.sku }
       : { ...emptyDraft, addedDate: todayInShanghai() });
 
+  const nextRowKey = useRef(2);
+  const [sizeRows, setSizeRows] = useState<SizeQtyRow[]>(() => [{ key: 1, size: '', quantity: '1' }]);
+
   const currentStatus = product?.status ?? 'unsold';
   const [salePlatform, setSalePlatform] = useState<SalePlatform>(() => product?.salePlatform ?? 'dewu');
   const historicalPending = Boolean(product?.source)
@@ -86,8 +111,46 @@ export default function ProductForm({
     setError('');
   };
 
+  const updateSizeRow = (rowKey: number, patch: Partial<Pick<SizeQtyRow, 'size' | 'quantity'>>) => {
+    setSizeRows(current => current.map(row => (row.key === rowKey ? { ...row, ...patch } : row)));
+    setError('');
+  };
+
+  const adjustRowQty = (rowKey: number, delta: number) => {
+    setSizeRows(current => current.map(row => {
+      if (row.key !== rowKey) return row;
+      const parsed = /^\d+$/.test(row.quantity.trim()) ? Number(row.quantity.trim()) : 1;
+      const next = Math.min(MAX_BATCH_CREATE_ITEM_QTY, Math.max(1, parsed + delta));
+      return { ...row, quantity: String(next) };
+    }));
+    setError('');
+  };
+
+  const addSizeRow = () => {
+    if (sizeRows.length >= MAX_BATCH_CREATE_ROWS) return;
+    const key = nextRowKey.current++;
+    setSizeRows(current => [...current, { key, size: '', quantity: '1' }]);
+    setError('');
+  };
+
+  const removeSizeRow = (rowKey: number) => {
+    setSizeRows(current => (current.length > 1 ? current.filter(row => row.key !== rowKey) : current));
+    setError('');
+  };
+
+  const createTotalQty = product
+    ? 1
+    : sizeRows.reduce((sum, row) => {
+        const text = row.quantity.trim();
+        if (!/^\d+$/.test(text)) return sum;
+        const n = Number(text);
+        return Number.isSafeInteger(n) && n > 0 ? sum + n : sum;
+      }, 0);
+  const isBatchCreate = !product && (sizeRows.length > 1 || createTotalQty > 1);
+
   let preview: number | null = null;
   let previewRoi: number | null = null;
+  let batchNetCostTotal: number | null = null;
   try {
     const sale = parseOptionalCents(draft.sale, '售价');
     const purchase = parseOptionalCents(draft.purchase, '进价');
@@ -97,6 +160,11 @@ export default function ProductForm({
       const netCost = purchase - rebate;
       preview = sale - netCost - shipping;
       previewRoi = netCost > 0 ? preview / netCost : null;
+    }
+    if (isBatchCreate && purchase !== null && createTotalQty > 0) {
+      const unitNet = purchase - (rebate ?? 0);
+      const total = unitNet * createTotalQty;
+      if (Number.isSafeInteger(total)) batchNetCostTotal = total;
     }
   } catch { /* Invalid input is explained on submit. */ }
 
@@ -112,26 +180,79 @@ export default function ProductForm({
       if (currentStatus === 'sold' && !historicalPending && [purchaseCents, rebateCents, saleCents, shippingCents].some(value => value === null)) {
         throw new Error('已出售商品请填写进价、返利、售价和运费。没有返利或运费时，请明确填写 0。');
       }
+
+      if (product) {
+        setSaving(true);
+        await api<{ product: Product }>(
+          `/api/products/${product.id}`,
+          jsonOptions({
+            ledgerYear,
+            addedDate,
+            brand: draft.brand.trim(),
+            style: draft.style.trim(),
+            sku: draft.sku.trim(),
+            size: draft.size.trim(),
+            purchaseCents,
+            rebateCents,
+            saleCents,
+            shippingCents,
+            ...(currentStatus === 'sold' ? { salePlatform } : {}),
+          }, 'PUT'),
+        );
+        await onSaved({ editing: true, continueAdding: false, createdCount: 1 });
+        return;
+      }
+
+      const parsedItems = sizeRows.map((row, index) => ({
+        size: row.size.trim(),
+        quantity: parseRowQuantity(row.quantity, index),
+      }));
+      const totalCount = parsedItems.reduce((sum, item) => sum + item.quantity, 0);
+      if (totalCount > MAX_BATCH_CREATE_TOTAL) {
+        throw new Error(`单次最多批量新增 ${MAX_BATCH_CREATE_TOTAL} 件商品。`);
+      }
+
       setSaving(true);
-      await api<{ product: Product }>(
-        product ? `/api/products/${product.id}` : '/api/products',
-        jsonOptions({
-          ledgerYear,
-          addedDate,
-          brand: draft.brand.trim(),
-          style: draft.style.trim(),
-          sku: draft.sku.trim(),
-          size: draft.size.trim(),
-          purchaseCents,
-          rebateCents,
-          saleCents,
-          shippingCents,
-          ...(product && currentStatus === 'sold' ? { salePlatform } : {}),
-        }, product ? 'PUT' : 'POST'),
-      );
-      await onSaved({ editing: Boolean(product), continueAdding: !product && continueAdding });
-      if (!product && continueAdding) {
+      let createdCount = 1;
+      if (parsedItems.length === 1 && totalCount === 1) {
+        await api<{ product: Product }>(
+          '/api/products',
+          jsonOptions({
+            ledgerYear,
+            addedDate,
+            brand: draft.brand.trim(),
+            style: draft.style.trim(),
+            sku: draft.sku.trim(),
+            size: parsedItems[0].size,
+            purchaseCents,
+            rebateCents,
+            saleCents,
+            shippingCents,
+          }, 'POST'),
+        );
+      } else {
+        const result = await api<{ createdCount: number; products: Product[] }>(
+          '/api/products/batch-create',
+          jsonOptions({
+            ledgerYear,
+            addedDate,
+            brand: draft.brand.trim(),
+            style: draft.style.trim(),
+            sku: draft.sku.trim(),
+            purchaseCents,
+            rebateCents,
+            saleCents,
+            shippingCents,
+            items: parsedItems,
+          }, 'POST'),
+        );
+        createdCount = result.createdCount;
+      }
+
+      await onSaved({ editing: false, continueAdding, createdCount });
+      if (continueAdding) {
         setDraft(current => ({ ...emptyDraft, addedDate: current.addedDate, brand: current.brand, style: current.style, sku: current.sku }));
+        setSizeRows([{ key: nextRowKey.current++, size: '', quantity: '1' }]);
         setSaving(false);
         window.setTimeout(() => sizeInput.current?.focus(), 0);
       }
@@ -146,6 +267,12 @@ export default function ProductForm({
     await save(false);
   };
 
+  const primaryLabel = saving
+    ? '正在保存…'
+    : !product && createTotalQty > 1
+      ? `批量新增 ${createTotalQty} 件`
+      : '保存商品';
+
   return (
     <Modal
       title={product ? '编辑商品' : template ? '复制同款商品' : '新增商品'}
@@ -153,8 +280,8 @@ export default function ProductForm({
         product
           ? `${ledgerYear} 年 · 商品 #${itemNumber ?? product.id} · 每件商品独立保存`
           : template
-            ? `${ledgerYear} 年账单 · 已带入 #${itemNumber ?? template.id} 的品牌、款式和货号，请填写尺码与金额`
-            : `${ledgerYear} 年账单 · 一条记录对应一件商品。`
+            ? `${ledgerYear} 年账单 · 已带入 #${itemNumber ?? template.id} 的品牌、款式和货号，请填写尺码、数量与金额`
+            : `${ledgerYear} 年账单 · 支持一次录入同款多件或多尺码，每件独立保存。`
       }
       onClose={() => { if (!saving) onClose(); }}
     >
@@ -182,16 +309,114 @@ export default function ProductForm({
               <span>货号</span>
               <input aria-label="货号" maxLength={MAX_TEXT_LENGTH} value={draft.sku} onChange={event => update('sku', event.target.value)} placeholder="可不填写" />
             </label>
-            <label className="form-field">
-              <span>尺码</span>
-              <input ref={sizeInput} data-autofocus={!product && template ? '' : undefined} aria-label="尺码" maxLength={MAX_TEXT_LENGTH} value={draft.size} onChange={event => update('size', event.target.value)} placeholder="例如：44、L、均码" />
-            </label>
-            <label className="form-field full-width">
-              <span>添加时间 <em>*</em><span className="field-unit">用于计算未售商品在库天数与积压提醒</span></span>
-              <input type="date" aria-label="添加时间" value={draft.addedDate} onChange={event => update('addedDate', event.target.value)} required />
-            </label>
+            {product ? (
+              <>
+                <label className="form-field">
+                  <span>尺码</span>
+                  <input ref={sizeInput} aria-label="尺码" maxLength={MAX_TEXT_LENGTH} value={draft.size} onChange={event => update('size', event.target.value)} placeholder="例如：44、L、均码" />
+                </label>
+                <label className="form-field full-width">
+                  <span>添加时间 <em>*</em><span className="field-unit">用于计算未售商品在库天数与积压提醒</span></span>
+                  <input type="date" aria-label="添加时间" value={draft.addedDate} onChange={event => update('addedDate', event.target.value)} required />
+                </label>
+              </>
+            ) : (
+              <label className="form-field">
+                <span>添加时间 <em>*</em></span>
+                <input type="date" aria-label="添加时间" value={draft.addedDate} onChange={event => update('addedDate', event.target.value)} required />
+              </label>
+            )}
           </div>
-          <div className="form-section-label money-section">金额信息 <span>单位：元</span></div>
+
+          {!product && (
+            <div className="size-qty-block">
+              <div className="form-section-label size-qty-header">
+                <span>尺码与数量 <small className="size-qty-sub">同款多件或多尺码一次录入，共享下方单件金额</small></span>
+                <button
+                  type="button"
+                  className="text-button size-qty-add-btn"
+                  disabled={saving || sizeRows.length >= MAX_BATCH_CREATE_ROWS}
+                  onClick={addSizeRow}
+                >
+                  <Plus size={14} />添加尺码
+                </button>
+              </div>
+              <div className="size-qty-list">
+                {sizeRows.map((row, index) => {
+                  const qtyNum = /^\d+$/.test(row.quantity.trim()) ? Number(row.quantity.trim()) : 1;
+                  return (
+                    <div className="size-qty-row" key={row.key}>
+                      <input
+                        ref={index === 0 ? sizeInput : undefined}
+                        data-autofocus={index === 0 && template ? '' : undefined}
+                        aria-label={index === 0 ? '尺码' : `尺码 ${index + 1}`}
+                        maxLength={MAX_TEXT_LENGTH}
+                        value={row.size}
+                        onChange={event => updateSizeRow(row.key, { size: event.target.value })}
+                        placeholder={index === 0 ? '尺码，如 42、44、L、均码' : '尺码'}
+                        disabled={saving}
+                      />
+                      <div className="size-qty-stepper">
+                        <button
+                          type="button"
+                          className="size-qty-step-btn"
+                          aria-label={index === 0 ? '减少数量' : `减少第 ${index + 1} 行数量`}
+                          disabled={saving || qtyNum <= 1}
+                          onClick={() => adjustRowQty(row.key, -1)}
+                        >
+                          <Minus size={13} />
+                        </button>
+                        <input
+                          aria-label={index === 0 ? '数量' : `数量 ${index + 1}`}
+                          inputMode="numeric"
+                          value={row.quantity}
+                          onChange={event => updateSizeRow(row.key, { quantity: event.target.value })}
+                          disabled={saving}
+                        />
+                        <span className="size-qty-unit">件</span>
+                        <button
+                          type="button"
+                          className="size-qty-step-btn"
+                          aria-label={index === 0 ? '增加数量' : `增加第 ${index + 1} 行数量`}
+                          disabled={saving || qtyNum >= MAX_BATCH_CREATE_ITEM_QTY}
+                          onClick={() => adjustRowQty(row.key, 1)}
+                        >
+                          <Plus size={13} />
+                        </button>
+                      </div>
+                      {sizeRows.length > 1 && (
+                        <button
+                          type="button"
+                          className="icon-button size-qty-remove-btn"
+                          aria-label={`删除第 ${index + 1} 行尺码`}
+                          disabled={saving}
+                          onClick={() => removeSizeRow(row.key)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {isBatchCreate && (
+                <div className="size-qty-summary" aria-live="polite">
+                  <span>
+                    将新增 <strong>{createTotalQty}</strong> 件独立商品
+                    {sizeRows.length > 1 && <>（{sizeRows.length} 组尺码）</>}
+                    ，每件共享相同单件金额
+                  </span>
+                  {batchNetCostTotal !== null && (
+                    <strong>预计净投入 ¥ {formatNullableMoney(batchNetCostTotal)}</strong>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="form-section-label money-section">
+            {isBatchCreate ? '单件金额信息' : '金额信息'} <span>单位：元{isBatchCreate ? ' / 件' : ''}</span>
+          </div>
           <div className="form-grid">
             {MONEY_META.map(field => (
               <label className="form-field" key={field.key}>
@@ -243,7 +468,7 @@ export default function ProductForm({
           )}
           <button type="submit" className="button primary" disabled={saving}>
             {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
-            {saving ? '正在保存…' : '保存商品'}
+            {primaryLabel}
           </button>
         </div>
       </form>

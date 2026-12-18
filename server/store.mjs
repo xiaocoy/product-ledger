@@ -5,6 +5,9 @@ import path from 'node:path';
 // At 50,000 records, even two maximum amounts per profit remain safe integers.
 export const MAX_CENTS = 90_000_000_000;
 export const MAX_RECORDS = 50_000;
+export const MAX_BATCH_CREATE_ROWS = 200;
+export const MAX_BATCH_CREATE_ITEM_QTY = 500;
+export const MAX_BATCH_CREATE_TOTAL = 1000;
 export const moneyFields = ['purchaseCents', 'rebateCents', 'saleCents', 'shippingCents'];
 export const SALE_PLATFORMS = ['dewu', 'xianyu'];
 export const DEFAULT_BACKLOG_DAYS = 35;
@@ -553,6 +556,55 @@ export class LedgerStore {
     if (this.count() >= MAX_RECORDS) throw new AppError('商品数量已达到支持上限');
     return this.get(this.insertRaw({ ...validateProduct(input), ledgerYear: year }), year);
   }
+  batchCreate(input) {
+    this.assertAvailable();
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('批量新增商品信息格式不正确');
+    const year = this.scopeLedgerYear(input);
+    const rawItems = input.items;
+    if (!Array.isArray(rawItems) || !rawItems.length) throw new AppError('请至少填写一组尺码与数量');
+    if (rawItems.length > MAX_BATCH_CREATE_ROWS) throw new AppError(`单次最多填写 ${MAX_BATCH_CREATE_ROWS} 组尺码`);
+    const items = [];
+    let totalCount = 0;
+    for (const entry of rawItems) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new AppError('尺码与数量格式不正确');
+      const rawSize = entry.size ?? '';
+      if (typeof rawSize !== 'string') throw new AppError('品牌、款式、货号和尺码必须是文字');
+      if (rawSize.length > 250) throw new AppError('商品文字信息不能超过 250 个字符');
+      const quantity = entry.quantity;
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > MAX_BATCH_CREATE_ITEM_QTY) {
+        throw new AppError(`每组尺码的数量应为 1 至 ${MAX_BATCH_CREATE_ITEM_QTY} 的整数`);
+      }
+      totalCount += quantity;
+      if (totalCount > MAX_BATCH_CREATE_TOTAL) {
+        throw new AppError(`单次最多批量新增 ${MAX_BATCH_CREATE_TOTAL} 件商品`);
+      }
+      items.push({ size: rawSize.trim(), quantity });
+    }
+    const base = validateProduct({
+      brand: input.brand,
+      style: input.style,
+      sku: input.sku,
+      size: '',
+      addedDate: input.addedDate,
+      purchaseCents: input.purchaseCents,
+      rebateCents: input.rebateCents,
+      saleCents: input.saleCents,
+      shippingCents: input.shippingCents,
+      status: 'unsold',
+      salePlatform: null,
+    });
+    return this.transaction(() => {
+      if (this.count() + totalCount > MAX_RECORDS) throw new AppError('商品数量已达到支持上限');
+      const ids = [];
+      for (const item of items) {
+        for (let index = 0; index < item.quantity; index++) {
+          ids.push(this.insertRaw({ ...base, size: item.size, ledgerYear: year }));
+        }
+      }
+      const products = ids.map(id => this.get(id, year));
+      return { createdCount: products.length, products };
+    });
+  }
   update(id, input, { preserveStatus = false } = {}) {
     this.assertAvailable();
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new AppError('商品信息格式不正确');
@@ -654,6 +706,7 @@ export class LedgerStore {
       return result;
     });
   }
+  batchPurchase(input) { return this.batchMoneyField('purchaseCents', '进价', input); }
   batchShipping(input) { return this.batchMoneyField('shippingCents', '运费', input, { allowSplitTotal: true }); }
   batchRebate(input) { return this.batchMoneyField('rebateCents', '返利', input); }
   batchSale(input) { return this.batchMoneyField('saleCents', '售价', input); }

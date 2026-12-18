@@ -303,7 +303,45 @@ try {
   assert.equal(summary2027.metrics.unexpectedLoss.cents, 4500);
   assert.equal(summary2027.metrics.netCashflow.cents, summary2027.metrics.totalProfit.cents - summary2027.metrics.inventory.cents);
 
-  // 8. Remember selected year across unmount/remount, and adding to 2026 gets yearly #3 (not jumping past 2027 IDs)
+  // 8. Multi-size batch create in ProductForm + Batch Purchase Price (empty-only & overwrite)
+  await click(button('新增商品'));
+  assert.equal(dialog().querySelector('h2').textContent, '新增商品');
+  await setInput('品牌', '耐克');
+  await setInput('款式', 'AJ1批量款');
+  await setInput('货号', 'AJ1-BATCH');
+  await setInput('尺码', '42');
+  await setInput('数量', '2');
+  await click(button('添加尺码', dialog()));
+  await setInput('尺码 2', '43');
+  await setInput('数量 2', '3');
+  await setInput('返利', '10.00');
+  assert.match(dialog().querySelector('.size-qty-summary')?.textContent || '', /将新增 5 件独立商品（2 组尺码）/);
+  await click(button('批量新增 5 件', dialog()));
+  await settle(() => !dialog() && ledger.store.list(2027).filter(p => p.sku === 'AJ1-BATCH').length === 5 && !document.querySelector('.table-count .spin'), '多尺码批量新增 5 件完成');
+  const batchItems = ledger.store.list(2027).filter(p => p.sku === 'AJ1-BATCH');
+  assert.deepEqual(batchItems.map(p => [p.size, p.purchaseCents, p.rebateCents, p.status]), [
+    ['42', null, 1000, 'unsold'],
+    ['42', null, 1000, 'unsold'],
+    ['43', null, 1000, 'unsold'],
+    ['43', null, 1000, 'unsold'],
+    ['43', null, 1000, 'unsold'],
+  ]);
+
+  // Fill purchase price in batch for those 5 blank-purchase items + 1 already-filled item (p2)
+  await click(button('批量操作'));
+  await click(row(p2.id));
+  for (const item of batchItems) await click(row(item.id));
+  await click(button('批量填写进价'));
+  assert.equal(dialog().querySelector('h2').textContent, '批量填写进价');
+  assert.match(dialog().textContent, /空白进价 5 件 · 已有进价 1 件/);
+  await setInput('每件进价', '350.00');
+  await click(button('确认填写', dialog()));
+  await settle(() => !dialog() && document.querySelector('.batch-selection-bar strong')?.textContent === '0', '批量填写进价完成');
+  for (const item of batchItems) assert.equal(ledger.store.get(item.id, 2027).purchaseCents, 35000);
+  assert.equal(ledger.store.get(p2.id, 2027).purchaseCents, 40000, '只填空白模式不覆盖已有进价');
+  await click(button('退出批量操作'));
+
+  // 9. Remember selected year across unmount/remount, and adding to 2026 gets yearly #3 (not jumping past 2027 IDs)
   await choose('账单年份', '2026');
   await settle(() => input('账单年份')?.value === '2026' && document.querySelector('.products-table tbody')?.textContent.includes('2026款A'), '切到2026年');
   assert.deepEqual(rowDisplayNumbers(), [1, 2]);
@@ -318,7 +356,7 @@ try {
   await act(async () => reactRoot.render(React.createElement(App)));
   await settle(() => input('账单年份')?.value === '2026' && document.querySelector('.products-table tbody')?.textContent.includes('2026款A'), '重新打开记住上次年份2026');
 
-  console.log('高频体验优化纯 DOM 集成验证通过：默认最新/记忆年份、尺码搜索、筛选动态汇总、利润率排序、复制新增与连续录入同款、Shift连选、批量填写返利。');
+  console.log('高频体验优化纯 DOM 集成验证通过：默认最新/记忆年份、尺码搜索、筛选动态汇总、利润率排序、多尺码批量录入、复制新增与连续录入同款、Shift连选、批量填写进价/返利/售价。');
 } finally {
   if (reactRoot) await act(async () => reactRoot.unmount());
   dom.window.close();

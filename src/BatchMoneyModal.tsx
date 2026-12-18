@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { BadgeDollarSign, Check, CircleAlert, LoaderCircle, Tag, Truck } from 'lucide-react';
+import { BadgeDollarSign, Check, CircleAlert, LoaderCircle, Tag, Truck, Wallet } from 'lucide-react';
 import Modal from './Modal';
 import {
   formatMoney,
@@ -14,13 +14,22 @@ import {
 
 export const BATCH_MONEY_CONFIG: Record<BatchMoneyKind, {
   label: string;
-  field: 'shippingCents' | 'rebateCents' | 'saleCents';
+  field: 'purchaseCents' | 'shippingCents' | 'rebateCents' | 'saleCents';
   endpoint: string;
   radioName: string;
   placeholder: string;
   hint: string;
   icon: typeof Truck;
 }> = {
+  purchase: {
+    label: '进价',
+    field: 'purchaseCents',
+    endpoint: '/api/products/batch-purchase',
+    radioName: 'purchase-mode',
+    placeholder: '例如：275.00，0 元购填写 0',
+    hint: '每件商品填写相同的进价，这里填写的是单件进价，不是所选商品的进价总额。0 表示 0 元购。',
+    icon: Wallet,
+  },
   shipping: {
     label: '运费',
     field: 'shippingCents',
@@ -58,7 +67,7 @@ export default function BatchMoneyModal({
   onSave,
 }: {
   kind: BatchMoneyKind;
-  products: Pick<Product, 'id' | 'shippingCents' | 'rebateCents' | 'saleCents'>[];
+  products: Pick<Product, 'id' | 'purchaseCents' | 'shippingCents' | 'rebateCents' | 'saleCents'>[];
   commonShippingCents?: number[];
   onClose: () => void;
   onSave: (
