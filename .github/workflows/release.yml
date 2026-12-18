@@ -10,25 +10,34 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            platform: win32
-            arch: x64
-            artifact: ProductLedger-win32-x64.zip
-          - os: macos-latest
-            platform: darwin
-            arch: arm64
-            artifact: ProductLedger-darwin-arm64.zip
-          - os: macos-latest
-            platform: darwin
-            arch: x64
-            artifact: ProductLedger-darwin-x64.zip
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
 
-    runs-on: ${{ matrix.os }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Package clean Windows desktop app
+        run: node scripts/package-desktop.mjs --clean --platform win32 --arch x64
+
+      - name: Archive Windows package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "release/ProductLedger-win32-x64" -DestinationPath "release/ProductLedger-win32-x64.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProductLedger-win32-x64.zip
+          path: release/ProductLedger-win32-x64.zip
+
+  build-macos:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -41,7 +50,6 @@ jobs:
       - run: npm run build
 
       - name: Generate macOS icon (.icns)
-        if: matrix.platform == 'darwin'
         shell: bash
         run: |
           mkdir -p /tmp/icon.iconset
@@ -52,35 +60,40 @@ jobs:
           done
           iconutil -c icns /tmp/icon.iconset -o desktop/icon.icns
 
-      - name: Package clean desktop app
-        run: node scripts/package-desktop.mjs --clean --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
-
-      - name: Archive Windows package
-        if: matrix.platform == 'win32'
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "release/ProductLedger-win32-x64" -DestinationPath "release/${{ matrix.artifact }}" -Force
-
-      - name: Archive macOS package
-        if: matrix.platform == 'darwin'
+      - name: Package clean macOS desktop apps (arm64 + x64)
         shell: bash
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "release/ProductLedger-darwin-${{ matrix.arch }}/ProductLedger.app" "release/${{ matrix.artifact }}"
+          node scripts/package-desktop.mjs --clean --platform darwin --arch arm64
+          node scripts/package-desktop.mjs --clean --platform darwin --arch x64
+
+      - name: Archive macOS packages
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "release/ProductLedger-darwin-arm64/ProductLedger.app" "release/ProductLedger-darwin-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "release/ProductLedger-darwin-x64/ProductLedger.app" "release/ProductLedger-darwin-x64.zip"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: release/${{ matrix.artifact }}
+          name: ProductLedger-darwin-arm64.zip
+          path: release/ProductLedger-darwin-arm64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProductLedger-darwin-x64.zip
+          path: release/ProductLedger-darwin-x64.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Verify release archives
+        run: ls -lh artifacts/*.zip
 
       - uses: softprops/action-gh-release@v2
         with:
