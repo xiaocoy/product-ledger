@@ -1,0 +1,40 @@
+{
+  "name": "personal-product-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --disable-warning=ExperimentalWarning server/index.mjs",
+    "test": "node --test",
+    "test:ui": "node scripts/run-ui-checks.mjs --dom",
+    "test:e2e": "node scripts/run-ui-checks.mjs --electron",
+    "desktop:dev": "electron .",
+    "desktop:package": "npm run build && node scripts/package-desktop.mjs",
+    "desktop:update": "npm run build && node scripts/update-desktop.mjs"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "multer": "^2.0.2",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "echarts": "^6.0.0",
+    "electron": "45.3.2",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2"
+  }
+}

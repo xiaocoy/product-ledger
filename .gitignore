@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+preview/
+*.tsbuildinfo
+test-results/
+release/
+desktop/icon.icns

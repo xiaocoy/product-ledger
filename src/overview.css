@@ -1,0 +1,182 @@
+.overview-years-panel {
+  margin-top: 24px;
+  border-color: #e2eaf3;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.overview-years-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 21px 24px 19px;
+}
+
+.overview-years-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #172b47;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.overview-years-heading h2 svg {
+  color: #647ca0;
+}
+
+.overview-years-heading p {
+  margin-top: 6px;
+  font-size: 14px;
+  color: #71839c;
+  line-height: 1.6;
+}
+
+.overview-years-heading > span {
+  font-size: 14px;
+  color: #71839c;
+  white-space: nowrap;
+}
+
+.overview-table-scroll {
+  overflow-x: auto;
+}
+
+.overview-years-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+
+.overview-years-table th {
+  color: #5b708d;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 13px 16px;
+  background: #f8fafc;
+  border-top: 1px solid #edf2f8;
+  border-bottom: 1px solid #edf2f8;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.overview-years-table td {
+  padding: 17px 16px;
+  color: #243b5b;
+  border-bottom: 1px solid #edf2f8;
+  vertical-align: middle;
+}
+
+.overview-years-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.overview-years-table td strong {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.overview-years-table .number-cell {
+  text-align: right;
+}
+
+.overview-year-cell {
+  position: sticky;
+  left: 0;
+  background: #fff;
+  z-index: 1;
+  min-width: 96px;
+}
+
+.overview-years-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.overview-year-cell > span {
+  display: block;
+  color: #7f91ac;
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.overview-cell-note {
+  display: block;
+  color: #788ba4;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+.overview-cell-note.overview-cell-missing {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: #a5792d;
+}
+
+.overview-years-table .overview-profit-cell:not(.negative) strong {
+  color: #00876b;
+}
+
+.overview-years-table td.negative strong {
+  color: #d92d54;
+}
+
+.overview-action-cell {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  text-align: center !important;
+  background: #fff;
+  min-width: 82px;
+}
+
+.overview-years-table th.overview-action-cell {
+  background: #f8fafc;
+  z-index: 2;
+}
+
+.overview-action-cell .text-button {
+  font-size: 14px;
+}
+
+.overview-years-footer {
+  padding: 13px 24px;
+  border-top: 1px solid #edf2f8;
+  color: #6b7f9c;
+  font-size: 13px;
+  line-height: 1.65;
+  background: #fbfcfe;
+}
+
+.overview-scope-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: #eff6ff;
+  color: #486a9a;
+  border-radius: 7px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .overview-years-heading {
+    flex-wrap: wrap;
+    padding: 18px;
+  }
+  .overview-years-footer {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}

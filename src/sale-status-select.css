@@ -1,0 +1,84 @@
+.sale-status-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.sale-status-select .sale-status-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  z-index: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sale-status-select.sold .sale-status-icon {
+  color: #00876b;
+}
+
+.sale-status-select.unsold .sale-status-icon {
+  color: #60738d;
+}
+
+.sale-status-select .status-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 100px;
+  height: 32px;
+  padding: 0 14px 0 33px;
+  border: 1px solid;
+  border-radius: 999px;
+  background-image: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: normal;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sale-status-select .status-select.sold {
+  border-color: #b2eed7;
+  color: #00876b;
+  background-color: #effdf6;
+}
+
+.sale-status-select .status-select.unsold {
+  border-color: #dce7f3;
+  color: #60738d;
+  background-color: #f3f7fb;
+}
+
+.sale-status-select .status-select.sold:hover:not(:disabled) {
+  border-color: #91bca4;
+  background-color: #e9f5ed;
+}
+
+.sale-status-select .status-select.unsold:hover:not(:disabled) {
+  border-color: #b8c5d6;
+  background-color: #edf1f6;
+}
+
+.sale-status-select .status-select:focus-visible {
+  outline: 2px solid #5798ed;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px #1677ff0f;
+}
+
+.sale-status-select .status-select:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+.sale-status-select.is-disabled .sale-status-icon {
+  opacity: .65;
+}
+
+.sale-status-select .status-select option {
+  color: #344054;
+  background: #fff;
+}
